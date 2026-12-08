@@ -633,6 +633,11 @@ label();
   });
   function place(it){
     it.obj.setAttribute("transform",`translate(${it.ox} ${it.oy})`);
+    if(it.shd&&it.stk){ // çizgi adamın taşıdığı cisim: gölgesi zeminde, altında (basamağın üst katlarında gizli)
+      const bb=it.bb||(it.bb=it.obj.getBBox()), cx=bb.x+bb.width/2+it.ox, bot=bb.y+bb.height+it.oy, hg=Math.max(0,it.stk.floor-bot);
+      it.shd.setAttribute("transform",it.g.dataset.fly?`translate(${(cx-it.c.x).toFixed(1)} ${(it.stk.floor+2-it.c.y).toFixed(1)})`:`translate(${it.ox} ${it.oy+hg})`);
+      it.shd.style.opacity=it.stk.hide?0:Math.max(.2,1-hg/420); return;
+    }
     if(it.shd){
       const h=Math.max(0,-it.oy), sc=1+h/260, sy=it.oy>0?it.oy:0;
       it.shd.setAttribute("transform",`translate(${it.ox+it.c.x} ${sy+it.c.y}) scale(${sc}) translate(${-it.c.x} ${-it.c.y})`);
@@ -654,11 +659,12 @@ label();
     let active=false;
     const k=drift?0.006:0.14, damp=drift?0.985:0.8;
     letters.forEach(L=>{L.vx+=-L.x*k; L.vy+=-L.y*0.14; L.vx*=damp; L.vy*=0.8; L.x+=L.vx; L.y+=L.vy;});
-    for(let i=0;i<letters.length-1;i++){const A=letters[i],B=letters[i+1];if(A.line!==B.line)continue;
+    for(let i=0;i<letters.length-1;i++){const A=letters[i],B=letters[i+1];if(A.line!==B.line||A.pin||B.pin)continue;
       A.el.style.transform=`translate(${A.x}px,${A.y}px)`;B.el.style.transform=`translate(${B.x}px,${B.y}px)`;
       const gap=B.el.getBoundingClientRect().left-A.el.getBoundingClientRect().right;
       if(gap<(A.g0??0)-1){const ov=((A.g0??0)-gap)/2;A.x-=ov;B.x+=ov;const t=A.vx;A.vx=B.vx*0.9;B.vx=t*0.9;}if(false){const ov=(-gap)/2;A.x-=ov;B.x+=ov;const t=A.vx;A.vx=B.vx*0.9;B.vx=t*0.9;}}
     letters.forEach(L=>{
+      if(L.pin){L.x=L.pin.x;L.y=L.pin.y;L.vx=L.vy=0;active=true;} // çizgi adamın basamak yaptığı harf
       L.el.style.transform=`translate(${L.x.toFixed(2)}px,${L.y.toFixed(2)}px) rotate(${(L.vx*0.6).toFixed(2)}deg)`;
       if(Math.abs(L.x)+Math.abs(L.y)+Math.abs(L.vx)+Math.abs(L.vy)>0.05) active=true;
     });
@@ -762,12 +768,16 @@ label();
 
     function draw(){
       const t=M.t, st=M.state; let legA=0,legB=0,armA=0,armB=0,lean=0, g="";
-      if(st==="run"||st==="walkL"){const k=st==="walkL"?0.6:1;legA=Math.sin(t)*0.75*k;legB=-legA;armA=-legA*0.9;armB=legA*0.9;lean=0.18*k;}
-      else if(st==="climb"){legA=0.35+Math.sin(t)*0.25;legB=0.35-Math.sin(t)*0.25;armA=Math.PI-0.4+Math.sin(t)*0.3;armB=Math.PI-0.4-Math.sin(t)*0.3;}
+      if(st==="run"||st==="walkL"||st==="goto"){const k=st==="walkL"?0.6:1;legA=Math.sin(t)*0.75*k;legB=-legA;armA=-legA*0.9;armB=legA*0.9;lean=0.18*k;}
+      else if(st==="push"){legA=Math.sin(t*0.8)*0.55;legB=-legA;armA=Math.PI/2-0.2+Math.sin(t*0.8)*0.08;armB=Math.PI/2+0.05;lean=0.45;}
+      else if(st==="throw"||st==="yank"){const lx=M.lasso?(M.lasso.x-M.x)*M.face:10, ly=M.lasso?M.lasso.y-(M.y-15):-10, a=Math.atan2(lx,ly), w=st==="yank"?Math.sin(t*1.6)*0.35:0;
+        armA=a+w;armB=a-0.25-w;legA=0.38;legB=-0.32;lean=st==="yank"?-0.25:0; if(st==="throw"&&M.timer<10) armA=Math.PI-0.3+Math.sin(t*3)*1.2;}
+      else if(st==="giveup"&&M.timer<80){armA=2.3+Math.sin(t*0.7)*0.15;armB=-2.3-Math.sin(t*0.7)*0.15;legA=0.15;legB=-0.15;}
+      else if(st==="climb"||st==="sclimb"){legA=0.35+Math.sin(t)*0.25;legB=0.35-Math.sin(t)*0.25;armA=Math.PI-0.4+Math.sin(t)*0.3;armB=Math.PI-0.4-Math.sin(t)*0.3;}
       else if(st==="axe"||st==="axeUp"){legA=0.5+Math.sin(t)*0.3;legB=0.2-Math.sin(t)*0.3;armA=Math.PI-0.6+Math.sin(t*1.4)*0.5;armB=Math.PI-0.2;
         const h=pt(0,-15,armA,7); const ang=armA; // kazma
         const tx=h[0]+Math.sin(ang)*4, ty=h[1]+Math.cos(ang)*4; g=`M${h[0]} ${h[1]} L${tx} ${ty} M${tx-3} ${ty+1.5} Q${tx} ${ty-1.5} ${tx+3.5} ${ty+2}`;}
-      else if(st==="jump"||st==="hop"){legA=0.5;legB=-0.2;armA=Math.PI-0.15;armB=Math.PI+0.15;}
+      else if(st==="jump"||st==="hop"||st==="shop"||st==="sjump"){legA=0.5;legB=-0.2;armA=Math.PI-0.15;armB=Math.PI+0.15;}
       else if(st==="rappel"){legA=1.25+Math.sin(t*0.8)*0.15;legB=1.05+Math.sin(t*0.8)*0.15;armA=Math.PI-0.15;armB=Math.PI+0.2;lean=-0.1;}
       else if(st==="para"){legA=0.15+Math.sin(t*0.5)*0.1;legB=-0.15;armA=Math.PI-0.5;armB=Math.PI+0.5;
         const sw=Math.sin(t*0.25)*3; g=`M${-15+sw} -40 Q${sw} -56 ${15+sw} -40 Q${8+sw} -43 ${0+sw} -41 Q${-8+sw} -43 ${-15+sw} -40 Z M${-15+sw} -40 L-2 -18 M${15+sw} -40 L2 -18 M${sw} -41 L0 -20`;}
@@ -778,6 +788,7 @@ label();
       let hip=[lean*4,-9], neck=[hip[0]+lean*7,-16];
       if(st==="rest"){hip=[0,0];neck=[0.5,-7];legA=0.35+Math.sin(t*0.45)*0.35;legB=0.35+Math.sin(t*0.45+1.5)*0.35;if(M.timer<=120){armA=0.55;armB=-0.15;}}
       if(st==="sleep"){hip=[0,-2];neck=[-3,-8.5];legA=Math.PI/2-0.05;legB=Math.PI/2+0.12;armA=0.7;armB=1;}
+      if(st==="giveup"&&M.timer>=80){hip=[0,-1.5];neck=[-0.6,-8.8];legA=1.3;legB=1.45;armA=0.95;armB=0.7;}
       if(st==="plant"){armA=0.2+Math.max(0,Math.sin(t*0.8))*1.6;armB=-0.3;legA=0.25;legB=-0.25;}
       const sh=[neck[0],neck[1]+1];
       const L1=pt(hip[0],hip[1],legA,9), L2=pt(hip[0],hip[1],legB,9), A1=pt(sh[0],sh[1],armA,7), A2=pt(sh[0],sh[1],armB,7);
@@ -800,10 +811,14 @@ label();
       gear.setAttribute("d",g);
       man.setAttribute("transform",`translate(${M.x.toFixed(2)} ${M.y.toFixed(2)}) rotate(${M.rot.toFixed(1)}) scale(${M.face} 1)`);
       layerMan(st);
-      rope.setAttribute("d",M.anchor&&st==="rappel"?`M${M.anchor.x} ${M.anchor.y} L${M.x+M.face*1} ${M.y-21}`:"");
+      let rd=M.anchor&&st==="rappel"?`M${M.anchor.x} ${M.anchor.y} L${M.x+M.face*1} ${M.y-21}`:"";
+      if(M.lasso&&(st==="throw"||st==="yank")){ // kement
+        const hx=M.x+A1[0]*M.face, hy=M.y+A1[1], tx=M.lasso.x, ty=M.lasso.y, sg=M.lasso.taut?2:10;
+        rd=`M${hx.toFixed(1)} ${hy.toFixed(1)} Q${((hx+tx)/2).toFixed(1)} ${((hy+ty)/2+sg).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)} m-3.5 0 a3.5 3 0 1 0 7 0 a3.5 3 0 1 0 -7 0`;}
+      rope.setAttribute("d",rd);
     }
     // Derinlik: adam, zemindeki konumuna göre önündeki cisimlerin arkasında kalsın (gizlensin), arkasındakilerin önünde görünsün
-    function depthOf(it){const n=it.g.dataset.name, up=Math.max(0,it.oy);
+    function depthOf(it){if(it.stk) return -Infinity; const n=it.g.dataset.name, up=Math.max(0,it.oy);
       if(n==="Güneş") return -Infinity; if(n==="Kemer") return 515+up; if(n==="Merdiven") return 408+up;
       return it.shd&&it.c?it.c.y+up:-Infinity;}
     function layerMan(st){
@@ -814,6 +829,7 @@ label();
         if(st==="climb"||st==="top"||(st==="sleep"&&M.sleepFrom==="top")) D=408+lad.oy+0.5;
         else if(st==="run"||st==="wait"||st==="sleep") D=M.y;
         else if(st==="jump"||st==="fall"||st==="down"||st==="para") D=G0;
+        else if(st==="goto"||st==="push"||st==="throw"||st==="yank"||st==="giveup") D=M.y;
         else D=Infinity; // harflerin üstünde: her zaman önde
         ref=null; for(const it of items){if(depthOf(it)>D){ref=it.g;break;}}
       }
@@ -839,10 +855,66 @@ label();
       if(afterLetter!=null){M.goal={type:"letter",i:afterLetter};}
       else { const ob=objectBelow(x,y); M.goal=ob?{type:"obj",ob}:{type:"ground"}; }
     }
+    // —— Merdivene yetişemeyince basamak kur ——
+    // Üç zıplamada yetişemezse: önce sahnedeki cisimler (yerdekini iter, havadakini kementle indirir),
+    // yetmezse isimden en çok 3 harf; en az zahmetli ve yeterli yükseklikteki birleşimi seçer,
+    // genişi alta koyar, üstüne tırmanıp zıplar. Merdivene tutununca her şey yerine döner.
+    const REACH=33, PLAN=new Set(["goto","push","throw","yank","sclimb","shop","swait","sjump"]);
+    let P=null;
+    function LG(i){const r=letters[i].el.getBoundingClientRect(), base=r.top+(r.height-(fA+fD))/2+fA, top=base-(asc[i]||r.height*0.7);
+      const a=toSvgP(r.left,top), b=toSvgP(r.right,base); return {l:a.x,r:b.x,t:a.y,base:b.y};}
+    function posOf(p){ // parçanın alt-orta noktası
+      if(p.k==="o") return {x:p.bb.x+p.bb.width/2+p.it.ox,y:p.bb.y+p.bb.height+p.it.oy};
+      if(p.pin) return {x:p.pin.x,y:p.pin.y}; const g=LG(p.i); return {x:(g.l+g.r)/2,y:g.base};}
+    function pinPx(p){const L=letters[p.i], r=L.el.getBoundingClientRect(), s=toScr(p.pin.x,p.pin.y);
+      L.pin={x:s.x-(r.left-L.x+r.width/2), y:s.y-(r.top-L.y+(r.height-(fA+fD))/2+fA)}; kick();}
+    function setPos(p,x,y,floor,hide){
+      if(p.k==="o"){const it=p.it; it.rx=null; it.ox=x-(p.bb.x+p.bb.width/2); it.oy=y-(p.bb.y+p.bb.height); it.stk={floor:floor??y,hide:!!hide}; place(it);}
+      else {p.pin={x,y}; pinPx(p);}}
+    function plan(bx,by){
+      const need=G0-by-REACH+(M.margin||0), maxH=G0-by+H-22, ideal=G0-by-4, ob=[], le=[]; let best=null;
+      items.forEach(it=>{const n=it.g.dataset.name; if(it===lad||n==="Güneş"||it.g.classList.contains("held"))return;
+        const bb=it.obj.getBBox(), p={k:"o",it,bb,w:bb.width,h:bb.height}, c=posOf(p);
+        p.cost=(n==="Kemer"?6:n==="Logo"?1:1.3)+(c.y<G0-6?0.3:0)+Math.hypot(c.x-bx,c.y-G0)/900; ob.push(p);});
+      letters.forEach((L,i)=>{const ch=L.el.textContent.trim(); if(!ch)return; const g=LG(i), w=g.r-g.l, h=g.base-g.t; if(h<4||w<4)return;
+        le.push({k:"l",i,w,h,cost:1.8+(ch==="A"?0.4:0)+Math.hypot((g.l+g.r)/2-bx,g.base-by)/600});});
+      const judge=s=>{if(!s.length)return; let h=0,c=0.3*s.length; s.forEach(p=>{h+=p.h;c+=p.cost;}); if(h<need||h>maxH)return;
+        c+=Math.max(0,h-ideal)*0.02; if(!best||c<best.c) best={s,c};};
+      for(let m=0;m<(1<<ob.length);m++){const s=ob.filter((_,j)=>m>>j&1);
+        (function add(st,acc){judge(s.concat(acc)); if(acc.length===3)return; for(let j=st;j<le.length;j++) add(j+1,acc.concat([le[j]]));})(0,[]);}
+      return best;}
+    function startPlan(bx,by){
+      const b=plan(bx,by); M.rot=0;
+      if(!b){M.state="giveup";M.timer=0;M.gbx=bx;M.gby=by;return;}
+      let y=G0; const list=b.s.sort((a,c)=>c.w-a.w).map(p=>{const e={p,ybot:y};y-=p.h;return e;});
+      P={bx,by,sx:bx,list,T:y,i:0,side:M.x<bx?-1:1,jc:0,done:false}; nextPiece();}
+    function goTo(x,y,next){M.go={x,y,next};M.state="goto";}
+    function nextPiece(){
+      if(P.i>=P.list.length){goTo(P.sx+P.side*(P.list[0].p.w/2+2.5),G0,()=>{M.state="sclimb";});return;}
+      const e=P.list[P.i], p=e.p;
+      if(P.i===0&&p.k==="o"&&posOf(p).y>=G0-6){ // yerdeki cismi merdivenin altına it
+        const c=posOf(p); let dir=Math.abs(P.sx-c.x)<4?-P.side:Math.sign(P.sx-c.x); P.side=-dir; const ox=-dir*(p.w/2+3);
+        goTo(c.x+ox,c.y,()=>{M.state="push";M.pu={ox};}); return;}
+      goTo(P.sx+P.side*(P.list[0].p.w/2+9),G0,()=>{const s=posOf(p); P.ly={e,s}; M.state="throw"; M.timer=0; M.face=s.x>=M.x?1:-1; M.lasso={x:M.x,y:M.y-20};});}
+    function releaseAll(){ if(!P)return; const now=performance.now();
+      P.list.forEach(e=>{const p=e.p; if(p.k==="o"){const it=p.it; if(!it.stk)return; it.stk=null; if(!it.g.classList.contains("held")) it.rx={x:it.ox,y:it.oy,t0:now}; place(it);}
+        else if(p.pin){p.pin=null; letters[p.i].pin=null; letters[p.i].vy-=2;}});
+      M.lasso=null; P=null; kick();}
+    function endPlan(){const up=["sclimb","shop","swait","sjump"].includes(M.state); releaseAll(); M.jc=0;
+      if(up){M.state="fall";M.vx=0;M.vy=0;M.spin=3*M.face;} else M.state="run";}
+    function grab(by){M.state="climb";M.p=Math.max(0,by-M.y);M.vy=0;P.done=true;P.relAt=50;M.noHop=160;M.jc=0;M.margin=0;}
+
     function tick(){
       const lvx=lad.ox-plx, lvy=lad.oy-ply; plx=lad.ox; ply=lad.oy; svx=svx*0.55+lvx*0.45; svy=svy*0.55+lvy*0.45;
       const bx=268+lad.ox, by=408+lad.oy, grounded=by>=G0-24, heldL=lad.g.classList.contains("held");
       if(reduce){M.state="wait";draw();return requestAnimationFrame(tick);}
+      if(M.noHop>0) M.noHop--;
+      if(!P&&PLAN.has(M.state)) M.state="run";
+      if(P){ const s0=M.state; P.list.forEach(e=>{if(e.p.pin) pinPx(e.p);});
+        if(P.done){ if(s0==="climb"||s0==="top"){ if(--P.relAt<=0) releaseAll(); } else releaseAll(); }
+        else if(!PLAN.has(s0)) releaseAll();
+        else if(heldL||Math.abs(bx-P.bx)>4||Math.abs(by-P.by)>4||P.list.some(e=>e.p.k==="o"&&e.p.it.g.classList.contains("held"))) endPlan();
+      }
       M.t+=0.22; const st=M.state;
       const idle=performance.now()-lastAct>30000;
       if(idle&&st==="top"){M.sleepFrom="top";M.state="sleep";}
@@ -851,20 +923,22 @@ label();
         if(idle&&grounded){const sx=bx-12, sy=Math.max(G0,by); const ddx=sx-M.x, ddy=sy-M.y, dd=Math.hypot(ddx,ddy);
           if(dd<1.5){M.x=sx;M.y=sy;M.face=1;M.sleepFrom="run";M.state="sleep";draw();return requestAnimationFrame(tick);}
           M.face=ddx>0?1:-1; M.state="run"; M.x+=ddx/dd*1.2; M.y+=ddy/dd*1.2; draw(); return requestAnimationFrame(tick);}
+        if(M.jc&&(Math.abs(by-M.jby)>3||Math.abs(bx-M.jbx)>3)){M.jc=0;M.margin=0;}
         const tx=bx, ty=Math.max(G0,grounded?by:G0), dx=tx-M.x, dy=ty-M.y, d=Math.hypot(dx,dy);
         if(Math.abs(dx)>0.5) M.face=dx>0?1:-1;
-        if(d<2.5){ if(grounded){M.state="climb";M.p=0;} else { if(st!=="wait"){M.state="wait";M.timer=0;} M.timer++; if(M.timer>70){M.state="jump";M.vy=-2.8;M.timer=0;} } }
+        if(d<2.5){ if(grounded){M.state="climb";M.p=0;M.jc=0;} else { if(st!=="wait"){M.state="wait";M.timer=0;} M.timer++;
+          if(M.timer>70){M.timer=0; if((M.jc||0)>=3&&!heldL) startPlan(bx,by); else {M.state="jump";M.vy=-2.8;}} } }
         else {M.state="run"; const sp=1.5; M.x+=dx/d*sp; M.y+=dy/d*sp;}
       } else if(st==="jump"){
         M.vy+=0.35; M.y+=M.vy; const dx=bx-M.x; M.x+=Math.max(-1,Math.min(1,dx*0.2));
-        if(Math.abs(M.x-bx)<10 && M.y-24<=by+2 && M.y-24>=by-10){M.state="climb";M.p=by-M.y;M.vy=0;}
-        else if(M.y>=G0){M.y=G0;M.state="wait";M.timer=0;}
+        if(Math.abs(M.x-bx)<10 && M.y-24<=by+2 && M.y-24>=by-10){M.state="climb";M.p=by-M.y;M.vy=0;M.jc=0;}
+        else if(M.y>=G0){M.y=G0;M.state="wait";M.timer=0;M.jc=(M.jc||0)+1;if(M.jc===1){M.jbx=bx;M.jby=by;}}
       } else if(st==="climb"||st==="top"){
         if(heldL&&Math.hypot(svx,svy)>6){const c=Math.min(1,36/Math.hypot(svx,svy));M.state="fall";M.vx=svx*1.15*c;M.vy=svy*1.15*c-1.5;M.spin=(svx>=0?1:-1)*(4+Math.hypot(svx,svy)*0.6);}
         else{
           if(st==="climb"){M.p+=0.32; if(M.p>H-16){ if(H<CAP){H=Math.min(CAP,H+0.32);drawLadder();} else {M.p=H-16;M.state="top";} }}
           M.x=bx+LEAN*Math.max(0,M.p); M.y=by-M.p; M.face=1; M.rot=0;
-          const nl=nearLetter(); if(nl){const b=LB(nl.i); if(nl.under){M.state="axeUp";M.axeTo=nl.i;} else startHop(Math.min(Math.max(M.x,b.l+3),b.r-3),b.t,{type:"walk",i:nl.i},30);}
+          const nl=M.noHop>0?null:nearLetter(); if(nl){const b=LB(nl.i); if(nl.under){M.state="axeUp";M.axeTo=nl.i;} else startHop(Math.min(Math.max(M.x,b.l+3),b.r-3),b.t,{type:"walk",i:nl.i},30);}
         }
       } else if(st==="hop"){
         const h=M.hop; h.f++; const k=Math.min(1,h.f/h.n);
@@ -924,6 +998,40 @@ label();
         if(M.y>=G0 && M.vy>0){M.y=G0;M.state="down";M.timer=0;M.rot=M.vx>=0?90:-90;}
       } else if(st==="down"){
         M.timer++; if(M.timer>70){M.rot*=0.8; if(Math.abs(M.rot)<2){M.rot=0;M.state="run";}}
+      } else if(st==="goto"){
+        const g=M.go, dx=g.x-M.x, dy=g.y-M.y, d=Math.hypot(dx,dy); M.rot=0;
+        if(Math.abs(dx)>0.5) M.face=dx>0?1:-1;
+        if(d<1.6){M.x=g.x;M.y=g.y;M.go=null;g.next();} else {M.x+=dx/d*1.5;M.y+=dy/d*1.5;}
+      } else if(st==="push"){ // cismi merdivenin altına sürükle
+        const p=P.list[P.i].p, c=posOf(p), dx=P.sx-c.x, dy=G0-c.y, d=Math.hypot(dx,dy);
+        if(d<0.9){setPos(p,P.sx,G0,G0,false);P.i++;nextPiece();}
+        else {const sp=Math.min(d,0.8), nx=c.x+dx/d*sp, ny=c.y+dy/d*sp; setPos(p,nx,ny,ny,false); M.x=nx+M.pu.ox; M.y=ny; M.face=M.pu.ox<0?1:-1;}
+      } else if(st==="throw"){ // kementi at
+        const L=P.ly, s=posOf(L.e.p), ax=s.x, ay=s.y-L.e.p.h/2, hx=M.x+M.face*4, hy=M.y-21; M.timer++;
+        const k=Math.max(0,Math.min(1,(M.timer-8)/16)); M.face=ax>=M.x?1:-1;
+        M.lasso={x:hx+(ax-hx)*k,y:hy+(ay-hy)*k-Math.sin(k*Math.PI)*18,taut:false};
+        if(M.timer>=32){const e=L.e, d=Math.hypot(P.sx-s.x,e.ybot-s.y); L.s=s; L.n=Math.max(36,Math.min(80,d/4)); L.arc=26+d*0.18; M.state="yank"; M.timer=0;}
+      } else if(st==="yank"){ // çekip yerine oturt
+        const L=P.ly, e=L.e; M.timer++; const k=Math.min(1,M.timer/L.n), q=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+        const x=L.s.x+(P.sx-L.s.x)*q, y=L.s.y+(e.ybot-L.s.y)*q-Math.sin(q*Math.PI)*L.arc, fl=L.s.y>G0?L.s.y+(G0-L.s.y)*q:G0;
+        setPos(e.p,x,y,fl,false); M.lasso={x,y:y-e.p.h/2,taut:true}; M.face=x>=M.x?1:-1;
+        if(k>=1){setPos(e.p,P.sx,e.ybot,G0,P.i>0); M.lasso=null; P.i++; nextPiece();}
+      } else if(st==="sclimb"){ // basamağa tırman
+        M.y-=0.45; let w=P.list[0].p.w; for(const e of P.list){if(M.y-8<=e.ybot&&M.y-8>=e.ybot-e.p.h) w=e.p.w;}
+        M.x+=(P.sx+P.side*(w/2+2.5)-M.x)*0.15; M.face=-P.side;
+        if(M.y<=P.T+2){M.hop={x0:M.x,y0:M.y,tx:P.sx,ty:P.T,f:0,n:18};M.state="shop";}
+      } else if(st==="shop"){
+        const h=M.hop; h.f++; const k=Math.min(1,h.f/h.n); M.x=h.x0+(h.tx-h.x0)*k; M.y=h.y0+(h.ty-h.y0)*k-Math.sin(k*Math.PI)*8;
+        if(k>=1){M.hop=null; if(P.T<=by+6) grab(by); else {M.state="swait";M.timer=0;}}
+      } else if(st==="swait"){
+        M.x=P.sx; M.y=P.T; M.face=1; if(++M.timer>30){M.state="sjump";M.vy=-2.8;}
+      } else if(st==="sjump"){
+        M.vy+=0.35; M.y+=M.vy; M.x+=Math.max(-1,Math.min(1,(bx-M.x)*0.2));
+        if(Math.abs(M.x-bx)<10&&M.y-24<=by+2&&M.y-24>=by-10) grab(by);
+        else if(M.y>=P.T&&M.vy>0){M.y=P.T;M.state="swait";M.timer=0; if(++P.jc>=3){M.margin=(M.margin||0)+8;endPlan();}}
+      } else if(st==="giveup"){ // hiçbir birleşim yetmiyor: omuz silk, otur
+        M.timer++; M.rot=0;
+        if(heldL||Math.abs(bx-M.gbx)>3||Math.abs(by-M.gby)>3){M.state="run";M.jc=0;M.margin=0;}
       }
       draw(); requestAnimationFrame(tick);
     }
