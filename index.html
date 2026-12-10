@@ -1087,20 +1087,24 @@ label();
 (()=>{const f=document.querySelector(".home .foot"),sv=document.querySelector(".scene"),hm=document.getElementById("v-home");if(!f||!sv)return;
  const ys=[410,430,458,500,562];
  const dr=document.querySelector(".home .doors"), col=dr&&dr.closest(".home>div"), holes=document.getElementById("gridHoles");
- const words=()=>[...document.querySelectorAll(".home .doors a, .home .foot a")];
- const bottomOf=els=>Math.max(...els.map(e=>e.getBoundingClientRect().bottom));
+ const words=()=>[...document.querySelectorAll(".home .doors a b, .home .foot a")];
+ const mc=document.createElement("canvas").getContext("2d");
+ function baseOf(el){ // yazının taban çizgisi (ekran y)
+   const r=document.createRange(); r.selectNodeContents(el); const rb=r.getBoundingClientRect(), cs=getComputedStyle(el);
+   mc.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const m=mc.measureText(el.textContent||"H");
+   const dsc=m.fontBoundingBoxDescent??parseFloat(cs.fontSize)*0.22; return rb.bottom-dsc;}
  function seat(){if(hm&&hm.hidden)return;f.style.transform="";if(col)col.style.transform="";f.style.width=dr?Math.ceil(dr.getBoundingClientRect().width)+"px":"";
   const m=sv.getScreenCTM();if(!m)return;
   if(innerWidth>820){
    const sy=y=>m.f+m.d*y, H=sy(ys[0]);
    if(col){const da=[...dr.querySelectorAll("a")]; if(da.length){ // sol sütunu (isim, alt yazı, bölümler) birlikte kaydır: bölüm satırı ufkun hemen üstünde
-     let d=H-5-bottomOf(da); const hd=col.querySelector("h1")||col, hn=document.querySelector("#v-home .handle"), top=hd.getBoundingClientRect().top, minTop=(hn?hn.getBoundingClientRect().bottom:0)+40;
+     let d=H-0.6-Math.max(...da.map(a=>baseOf(a.querySelector("b")||a))); const hd=col.querySelector("h1")||col, hn=document.querySelector("#v-home .handle"), top=hd.getBoundingClientRect().top, minTop=(hn?hn.getBoundingClientRect().bottom:0)+40;
      if(top+d<minTop) d=minTop-top; if(Math.abs(d)<240) col.style.transform="translateY("+d.toFixed(1)+"px)";}}
    const fr=f.getBoundingClientRect(), fh=fr.height, fb=fr.bottom; let best=null;
    for(let j=1;j<ys.length;j++){const ly=sy(ys[j]), top=sy(ys[j-1]); if(ly-fh<top+4) continue; const d=ly-fb; if(best===null||Math.abs(d)<Math.abs(best))best=d;}
    if(best!==null&&Math.abs(best)<120)f.style.transform="translateY("+best.toFixed(1)+"px)";}
   if(holes){const inv=m.inverse(), P=(x,y)=>{const p=sv.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(inv);};
-   holes.innerHTML=words().map(a=>{const r=a.getBoundingClientRect(); if(!r.width)return""; const p1=P(r.left-5,r.top-2), p2=P(r.right+5,r.bottom-2.5);
+   holes.innerHTML=words().map(a=>{const r=a.getBoundingClientRect(); if(!r.width)return""; const bot=a.tagName==="B"?Math.min(r.bottom,baseOf(a)-1.2):r.bottom-2.5, p1=P(r.left-5,r.top-2), p2=P(r.right+5,bot);
     return `<rect x="${p1.x.toFixed(1)}" y="${p1.y.toFixed(1)}" width="${(p2.x-p1.x).toFixed(1)}" height="${(p2.y-p1.y).toFixed(1)}" rx="3"/>`;}).join("");}}
  seat();addEventListener("resize",seat);addEventListener("load",seat);addEventListener("hashchange",()=>setTimeout(seat,0));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(seat);
 })();
