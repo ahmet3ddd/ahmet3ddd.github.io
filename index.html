@@ -902,7 +902,7 @@ label();
       M.lasso=null; P=null; kick();}
     function endPlan(){const up=["sclimb","shop","swait","sjump"].includes(M.state); releaseAll(); M.jc=0;
       if(up){M.state="fall";M.vx=0;M.vy=0;M.spin=3*M.face;} else M.state="run";}
-    function grab(by){M.state="climb";M.p=Math.max(0,by-M.y);M.vy=0;P.done=true;P.relAt=50;M.noHop=160;M.jc=0;M.margin=0;}
+    function grab(by){M.state="climb";M.p=Math.max(-26,by-M.y);M.vy=0;P.done=true;P.relAt=50;M.noHop=160;M.jc=0;M.margin=0;}
 
     function tick(){
       const lvx=lad.ox-plx, lvy=lad.oy-ply; plx=lad.ox; ply=lad.oy; svx=svx*0.55+lvx*0.45; svy=svy*0.55+lvy*0.45;
@@ -1022,12 +1022,12 @@ label();
         if(M.y<=P.T+2){M.hop={x0:M.x,y0:M.y,tx:P.sx,ty:P.T,f:0,n:18};M.state="shop";}
       } else if(st==="shop"){
         const h=M.hop; h.f++; const k=Math.min(1,h.f/h.n); M.x=h.x0+(h.tx-h.x0)*k; M.y=h.y0+(h.ty-h.y0)*k-Math.sin(k*Math.PI)*8;
-        if(k>=1){M.hop=null; if(P.T<=by+6) grab(by); else {M.state="swait";M.timer=0;}}
+        if(k>=1){M.hop=null; if(P.T-24<=by+2) grab(by); else {M.state="swait";M.timer=0;}}
       } else if(st==="swait"){
         M.x=P.sx; M.y=P.T; M.face=1; if(++M.timer>30){M.state="sjump";M.vy=-2.8;}
       } else if(st==="sjump"){
         M.vy+=0.35; M.y+=M.vy; M.x+=Math.max(-1,Math.min(1,(bx-M.x)*0.2));
-        if(Math.abs(M.x-bx)<10&&M.y-24<=by+2&&M.y-24>=by-10) grab(by);
+        if(Math.abs(M.x-bx)<10&&M.y-24<=by+2&&M.y>=by-4) grab(by);
         else if(M.y>=P.T&&M.vy>0){M.y=P.T;M.state="swait";M.timer=0; if(++P.jc>=3){M.margin=(M.margin||0)+8;endPlan();}}
       } else if(st==="giveup"){ // hiçbir birleşim yetmiyor: omuz silk, otur
         M.timer++; M.rot=0;
