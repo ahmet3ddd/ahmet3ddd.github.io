@@ -310,12 +310,15 @@ a.row.link:hover h3{color:var(--accent)}
 <defs>
 <radialGradient id="ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="var(--sc-ball1)"/><stop offset="1" stop-color="var(--sc-ball2)"/></radialGradient>
 <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<mask id="gridMask" maskUnits="userSpaceOnUse" x="-3200" y="-1000" width="7000" height="3000"><rect x="-3200" y="-1000" width="7000" height="3000" fill="#fff"/><g id="gridHoles" fill="#000"></g></mask>
 </defs>
+<g mask="url(#gridMask)">
 <g stroke="var(--sc-line)" stroke-width="1" fill="none" opacity=".55">
 <path d="M220 410 L-1400 630 M220 410 L-900 630 M220 410 L-500 630 M220 410 L-120 630 M220 410 L40 630 M220 410 L160 630 M220 410 L280 630 M220 410 L400 630 M220 410 L560 630 M220 410 L940 630 M220 410 L1340 630 M220 410 L1840 630"/>
 <path d="M-3000 430 H3440 M-3000 458 H3440 M-3000 500 H3440 M-3000 562 H3440"/>
 </g>
 <line x1="-3000" y1="410" x2="3440" y2="410" stroke="var(--sc-line)" stroke-width="1.2"/>
+</g>
 
 <g class="drag" data-links="tasarim,yazilim,uretim,arastirma" data-name="Güneş" data-fly="1">
 <g class="obj"><circle cx="330" cy="150" r="46" fill="var(--sc-sun)"/></g>
@@ -821,9 +824,22 @@ label();
     function depthOf(it){if(it.stk) return -Infinity; const n=it.g.dataset.name, up=Math.max(0,it.oy);
       if(n==="Güneş") return -Infinity; if(n==="Kemer") return 515+up; if(n==="Merdiven") return 408+up;
       return it.shd&&it.c?it.c.y+up:-Infinity;}
+    // Merdiven: uçan cisimlerin (yıldız, mukarnas) önünde; yalnızca üst üste bindiği ve önünde duran bir yer cisminin (kemer, logo) arkasında
+    const boxOf=it=>{const b=it.obj.getBBox();return {l:b.x+it.ox,r:b.x+b.width+it.ox,t:b.y+it.oy,b:b.y+b.height+it.oy};};
+    function layerLadder(){
+      if(lad.g.classList.contains("held")) return; // tutulurken taşınırsa sürükleme kopar
+      const lb=boxOf(lad), dl=depthOf(lad), gs=[...svg.children].filter(e=>e.classList&&e.classList.contains("drag")); let ref=null;
+      for(const g of gs){const it=items.find(o=>o.g===g); if(!it||it===lad||g.dataset.fly||it.stk||g.classList.contains("held")) continue;
+        const d=depthOf(it); if(d===-Infinity||d<=dl) continue; const b=boxOf(it);
+        if(b.l<lb.r&&b.r>lb.l&&b.t<lb.b&&b.b>lb.t){ref=g;break;}}
+      if(ref){ if(lad.g.nextElementSibling!==ref) svg.insertBefore(lad.g,ref); }
+      else { const last=gs.filter(g=>g!==lad.g).pop(); if(last&&last.nextElementSibling!==lad.g&&gs.indexOf(lad.g)<gs.indexOf(last)) last.after(lad.g); }
+    }
     function layerMan(st){
+      layerLadder();
       let ref;
       if(st==="rest"&&M.ride) ref=M.ride.it.g.nextSibling;
+      else if(st==="climb"||st==="top"||(st==="sleep"&&M.sleepFrom==="top")){ref=lad.g.nextSibling; while(ref&&(ref===man||ref===glow||ref.nodeType!==1)) ref=ref.nextSibling;}
       else {
         let D;
         if(st==="climb"||st==="top"||(st==="sleep"&&M.sleepFrom==="top")) D=408+lad.oy+0.5;
@@ -831,7 +847,10 @@ label();
         else if(st==="jump"||st==="fall"||st==="down"||st==="para") D=G0;
         else if(st==="goto"||st==="push"||st==="throw"||st==="yank"||st==="giveup") D=M.y;
         else D=Infinity; // harflerin üstünde: her zaman önde
-        ref=null; for(const it of items){if(depthOf(it)>D){ref=it.g;break;}}
+        ref=null; for(const it of items){if(it!==lad&&depthOf(it)>D){ref=it.g;break;}}
+        // merdiven bu noktadan sonra çizildiyse ve adamın arkasındaysa, adam merdivenin önünde kalsın
+        if(depthOf(lad)<=D&&ref&&(ref.compareDocumentPosition(lad.g)&Node.DOCUMENT_POSITION_FOLLOWING)){ref=lad.g.nextSibling; while(ref&&(ref===man||ref===glow||ref.nodeType!==1)) ref=ref.nextSibling;}
+        else if(depthOf(lad)>D&&ref&&(lad.g.compareDocumentPosition(ref)&Node.DOCUMENT_POSITION_FOLLOWING)) ref=lad.g;
       }
       if(ref){ if(man.nextSibling!==ref){svg.insertBefore(glow,ref);svg.insertBefore(man,ref);} }
       else if(svg.lastElementChild!==man){svg.appendChild(glow);svg.appendChild(man);}
@@ -1063,15 +1082,27 @@ label();
   s.style.fontSize="16px";const k=W/s.scrollWidth;s.style.fontSize=(16*k).toFixed(2)+"px";s.style.marginLeft=(a.offsetLeft-h.offsetLeft)+"px";}
  fit(); if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit); addEventListener("resize",fit); addEventListener("load",fit);
 })();
-/* Alt bağlantıları sahnenin yatay çizgilerinden birinin üstüne oturt */
-(()=>{const f=document.querySelector(".home .foot"),sv=document.querySelector(".scene");if(!f||!sv)return;
+/* Bölüm satırı ufuk çizgisinin hemen üstüne, alt bağlantılar alttaki çizgilerden birinin üstüne oturur;
+   çizgiler kelimelerin üstünden geçmez (sahnenin çizgilerinde kelime yerleri boş bırakılır) */
+(()=>{const f=document.querySelector(".home .foot"),sv=document.querySelector(".scene"),hm=document.getElementById("v-home");if(!f||!sv)return;
  const ys=[410,430,458,500,562];
- const dr=document.querySelector(".home .doors");
- function seat(){f.style.transform="";f.style.width=dr?Math.ceil(dr.getBoundingClientRect().width)+"px":"";if(innerWidth<=820){return;}const m=sv.getScreenCTM();if(!m)return;
-  const fb=f.getBoundingClientRect().bottom;let best=null;
-  for(const y of ys){const ly=m.f+m.d*y,d=ly-fb;if(best===null||Math.abs(d)<Math.abs(best))best=d;}
-  if(best!==null&&Math.abs(best)<60)f.style.transform="translateY("+best.toFixed(1)+"px)";}
- seat();addEventListener("resize",seat);addEventListener("load",seat);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(seat);
+ const dr=document.querySelector(".home .doors"), col=dr&&dr.closest(".home>div"), holes=document.getElementById("gridHoles");
+ const words=()=>[...document.querySelectorAll(".home .doors a, .home .foot a")];
+ const bottomOf=els=>Math.max(...els.map(e=>e.getBoundingClientRect().bottom));
+ function seat(){if(hm&&hm.hidden)return;f.style.transform="";if(col)col.style.transform="";f.style.width=dr?Math.ceil(dr.getBoundingClientRect().width)+"px":"";
+  const m=sv.getScreenCTM();if(!m)return;
+  if(innerWidth>820){
+   const sy=y=>m.f+m.d*y, H=sy(ys[0]);
+   if(col){const da=[...dr.querySelectorAll("a")]; if(da.length){ // sol sütunu (isim, alt yazı, bölümler) birlikte kaydır: bölüm satırı ufkun hemen üstünde
+     let d=H-5-bottomOf(da); const hd=col.querySelector("h1")||col, hn=document.querySelector("#v-home .handle"), top=hd.getBoundingClientRect().top, minTop=(hn?hn.getBoundingClientRect().bottom:0)+40;
+     if(top+d<minTop) d=minTop-top; if(Math.abs(d)<240) col.style.transform="translateY("+d.toFixed(1)+"px)";}}
+   const fr=f.getBoundingClientRect(), fh=fr.height, fb=fr.bottom; let best=null;
+   for(let j=1;j<ys.length;j++){const ly=sy(ys[j]), top=sy(ys[j-1]); if(ly-fh<top+4) continue; const d=ly-fb; if(best===null||Math.abs(d)<Math.abs(best))best=d;}
+   if(best!==null&&Math.abs(best)<120)f.style.transform="translateY("+best.toFixed(1)+"px)";}
+  if(holes){const inv=m.inverse(), P=(x,y)=>{const p=sv.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(inv);};
+   holes.innerHTML=words().map(a=>{const r=a.getBoundingClientRect(); if(!r.width)return""; const p1=P(r.left-5,r.top-2), p2=P(r.right+5,r.bottom-2.5);
+    return `<rect x="${p1.x.toFixed(1)}" y="${p1.y.toFixed(1)}" width="${(p2.x-p1.x).toFixed(1)}" height="${(p2.y-p1.y).toFixed(1)}" rx="3"/>`;}).join("");}}
+ seat();addEventListener("resize",seat);addEventListener("load",seat);addEventListener("hashchange",()=>setTimeout(seat,0));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(seat);
 })();
 </script>
 
